@@ -2,16 +2,17 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 from pathlib import Path
 import threading
 import time
 import sys
-from urllib.error import HTTPError
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 
-from phone_profiles import profile
+from phone_profiles import load_config_or_error, profile
 from session_reset import SessionReset
 
 ASSETS = Path(__file__).with_name("dashboard")
@@ -21,6 +22,13 @@ ROBOTS = ("follower_1", "follower_2")
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def finite_number(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("Receiver response contains a non-finite number")
+    return number
 
 
 def upstream(port, path, payload=None):
@@ -33,7 +41,12 @@ def upstream(port, path, payload=None):
         raw = response.read(65537)
         if len(raw) > 65536:
             raise ValueError("Receiver response too large")
-        return json.loads(raw) if raw else None
+        # Python accepts NaN/Infinity and overflowing floats by default, but the
+        # browser cannot parse them. Reject them here to isolate the bad receiver.
+        return (
+            json.loads(raw, parse_float=finite_number, parse_constant=finite_number)
+            if raw else None
+        )
 
 
 class DashboardServer(ThreadingHTTPServer):
@@ -69,7 +82,7 @@ class DashboardServer(ThreadingHTTPServer):
             result.update(available=True, state=state)
         except ValueError as error:
             result["error"] = str(error)
-        except (OSError, HTTPError):
+        except (OSError, HTTPException):
             result["error"] = "Receiver unreachable. Check the Pi and its connection."
         return result
 
@@ -192,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 upstream(arm["port"], "/control", json.dumps(command).encode())
-            except (OSError, ValueError, HTTPError):
+            except (OSError, ValueError, HTTPException):
                 self.reply(
                     502,
                     {
@@ -228,9 +241,7 @@ def main():
     )
     args = parser.parse_args()
     if args.config:
-        from phone_profiles import load_config
-
-        load_config(args.config)
+        load_config_or_error(parser, args.config)
     profiles = {robot: profile(robot) for robot in ROBOTS}
     if not 1024 <= args.port <= 65535 or args.port in {
         p["port"] for p in profiles.values()

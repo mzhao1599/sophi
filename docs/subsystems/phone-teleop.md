@@ -49,6 +49,9 @@ Follow the component's [install and setup steps](../../devices/pi/phone-teleop/R
 It has its own Python environment and config; it is not installed by pnpm or
 `scripts/install-pi.sh`. Keep calibration, pairings, USB paths, and logs local.
 The example config has placeholders that must be replaced for the actual arms.
+Configuration errors now name missing, unknown or wrongly typed settings before
+any device is opened or session files are created. This validates the two-channel
+configuration, not the physical installation or calibration contents.
 
 After both phone receivers and controllers are running, from that component's
 folder and Python environment:
@@ -102,11 +105,23 @@ After sessions and receivers stop, the operator can archive/delete these local
 files; preserve each arm's calibration and intentional phone pairing for reuse.
 The dashboard reset log also stays in that arm's state directory.
 
-Run the 57-test Python suite from the component folder, as documented there.
+Run the full offline Python suite from the component folder, as documented there.
 It tests motion pacing and guards offline plus actual local HTTP requests and
 file-lock/process handoff against fake receivers/controllers. Tests never open
-robot serial ports or subscribe to live phones. The existing Sophi CI still runs
-its own TypeScript/firmware checks; it does not cover this Python suite.
+robot serial ports or subscribe to live phones.
+
+From the Sophi root, `python3 scripts/test-phone-teleop.py` (also exposed as
+`pnpm test:phone-teleop`) runs the standard-library configuration, dashboard and
+session-reset checks. The `Phone teleop integration tests` CI job runs this subset
+with Python 3.12 on Linux. Use `python scripts/test-phone-teleop.py --full` in the
+control environment for all tests, including motion and kinematics. A green
+integration job covers neither the full control suite nor hardware behavior.
+
+The combined dashboard isolates malformed HTTP replies and non-finite JSON
+numbers to their originating receiver: that arm becomes unavailable with unknown
+motor state, while the other arm remains usable. An invalid control reply is
+unconfirmed, with no automatic retry. This does not stop a physical controller;
+the existing command authority and failure behavior above still apply.
 
 Code is MIT licensed; the bundled unmodified SO-101 model retains its Apache-2.0
 license, source commit and asset hashes. HEBI/LeRobot/Placo are installed externally.

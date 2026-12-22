@@ -11,6 +11,7 @@
     "test": "pnpm -r --no-bail --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "test:db": "node scripts/test-db.mjs",
+    "test:phone-teleop": "python3 scripts/test-phone-teleop.py",
     "supabase": "node scripts/supabase.mjs"
   }
 }

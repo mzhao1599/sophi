@@ -43,31 +43,52 @@ def load_config(path):
     path = Path(path).resolve()
     data = tomllib.loads(path.read_text())
 
-    def resolve(value):
-        p = Path(value).expanduser()
+    def table(value, field, allowed, required):
+        if not isinstance(value, dict):
+            raise ValueError(f"{field} must be a TOML table")
+        for key in sorted(set(value) - allowed):
+            raise ValueError(f"Unknown setting: {field}.{key}")
+        for key in sorted(required - set(value)):
+            raise ValueError(f"Missing setting: {field}.{key}")
+
+    def string(value, field):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{field} must be a nonempty string")
+        return value
+
+    def resolve(value, field):
+        p = Path(string(value, field)).expanduser()
         return (path.parent / p).resolve() if not p.is_absolute() else p.resolve()
 
-    state_root = resolve(data.get("state_dir", ".state"))
-    model = resolve(data.get("urdf", "models/SO101/so101_new_calib.urdf"))
+    table(data, "config", {"state_dir", "urdf", "arms"}, {"arms"})
+    state_root = resolve(data.get("state_dir", ".state"), "state_dir")
+    model = resolve(data.get("urdf", "models/SO101/so101_new_calib.urdf"), "urdf")
     arms = data["arms"]
+    if not isinstance(arms, dict):
+        raise ValueError("arms must be a TOML table")
     if set(arms) != set(PROFILES):
         raise ValueError("Configure exactly follower_1 and follower_2")
     proposed = {}
+    fields = {"family", "name", "dashboard_port", "serial_port", "calibration"}
     for robot, values in arms.items():
-        family, name = values["family"], values["name"]
-        port, serial = values["dashboard_port"], values["serial_port"]
-        if not all(isinstance(v, str) and v.strip() for v in (family, name, serial)):
-            raise ValueError("Family, name and serial_port must be nonempty strings")
+        field = f"arms.{robot}"
+        table(values, field, fields, fields)
+        family = string(values["family"], f"{field}.family")
+        name = string(values["name"], f"{field}.name")
+        serial = string(values["serial_port"], f"{field}.serial_port")
+        port = values["dashboard_port"]
         if type(port) is not int or not 1024 <= port <= 65535:
-            raise ValueError("Dashboard ports must be integers from 1024 to 65535")
+            raise ValueError(
+                f"{field}.dashboard_port must be an integer from 1024 to 65535"
+            )
         if not Path(serial).is_absolute():
-            raise ValueError("Use an absolute serial device path")
+            raise ValueError(f"{field}.serial_port must be an absolute serial device path")
         proposed[robot] = dict(
             family=family,
             name=name,
             port=port,
             serial_port=serial,
-            calibration=resolve(values["calibration"]),
+            calibration=resolve(values["calibration"], f"{field}.calibration"),
         )
     a, b = proposed.values()
     if (a["family"], a["name"]) == (b["family"], b["name"]):
@@ -81,6 +102,14 @@ def load_config(path):
     PROFILES.clear()
     PROFILES.update(proposed)
     STATE_ROOT, MODEL_PATH = state_root, model
+
+
+def load_config_or_error(parser, path):
+    """Report installation errors before a CLI opens ports or creates state files."""
+    try:
+        load_config(path)
+    except (OSError, ValueError) as error:
+        parser.error(f"Invalid configuration {path}: {error}")
 
 
 def exclusive_file(path):

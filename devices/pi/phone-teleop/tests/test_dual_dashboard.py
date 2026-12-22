@@ -14,8 +14,24 @@ from dual_dashboard import DashboardServer
 
 
 class Receiver(BaseHTTPRequestHandler):
+    def broken_response(self, mode):
+        if mode == "bad_status":
+            self.wfile.write(b"NOT HTTP\r\n\r\n")
+        else:
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            # Announce a 16-byte chunk, then close before it is complete.
+            self.wfile.write(b"10\r\n{}")
+        self.close_connection = True
+
     def do_GET(self):
-        body = json.dumps(self.server.state).encode()
+        if getattr(self.server, "broken_state", None):
+            self.broken_response(self.server.broken_state)
+            return
+        body = getattr(self.server, "raw_state", None)
+        if body is None:
+            body = json.dumps(self.server.state).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -28,6 +44,9 @@ class Receiver(BaseHTTPRequestHandler):
         self.server.commands.append(
             json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         )
+        if getattr(self.server, "broken_control", None):
+            self.broken_response(self.server.broken_control)
+            return
         self.send_response(204)
         self.end_headers()
 
@@ -199,6 +218,50 @@ class DashboardTests(unittest.TestCase):
             self.request("/api/arms/follower_1/control", {"action": "pause"})[0], 503
         )
         self.assertEqual(self.receivers["follower_1"].commands, [])
+
+    def assert_only_first_arm_unavailable(self):
+        code, data = self.request("/api/state")
+        self.assertEqual(code, 200)
+        self.assertFalse(data["arms"][0]["available"])
+        self.assertNotIn("state", data["arms"][0])
+        self.assertTrue(data["arms"][1]["available"])
+        self.assertEqual(
+            self.request("/api/arms/follower_1/control", {"action": "pause"})[0], 503
+        )
+        self.assertFalse(self.receivers["follower_1"].commands)
+        self.assertEqual(
+            self.request("/api/arms/follower_2/control", {"action": "pause"})[0], 200
+        )
+
+    def test_broken_http_is_isolated_to_the_affected_arm(self):
+        for mode in ("bad_status", "truncated_chunk"):
+            with self.subTest(mode=mode):
+                self.receivers["follower_1"].broken_state = mode
+                self.assert_only_first_arm_unavailable()
+
+    def test_nonfinite_receiver_numbers_do_not_break_both_cards(self):
+        receiver = self.receivers["follower_1"]
+        for token in ("NaN", "Infinity", "-Infinity", "1e400", "-1e400"):
+            with self.subTest(token=token):
+                state = dict(receiver.state, a3="NUMBER")
+                receiver.raw_state = (
+                    json.dumps(state).replace('"NUMBER"', token).encode()
+                )
+                self.assert_only_first_arm_unavailable()
+
+    def test_broken_command_reply_is_unconfirmed_and_is_not_retried(self):
+        receiver = self.receivers["follower_1"]
+        for mode in ("bad_status", "truncated_chunk"):
+            with self.subTest(mode=mode):
+                receiver.broken_control = mode
+                before = len(receiver.commands)
+                code, data = self.request(
+                    "/api/arms/follower_1/control", {"action": "pause"}
+                )
+                self.assertEqual(code, 502)
+                self.assertIn("not confirmed", data["error"])
+                self.assertEqual(len(receiver.commands), before + 1)
+                self.assertFalse(self.receivers["follower_2"].commands)
 
 
 if __name__ == "__main__":

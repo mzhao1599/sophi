@@ -14,7 +14,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 from phone_profiles import (
     PROFILES,
-    load_config,
+    load_config_or_error,
     exclusive_file,
     phone_lock_path,
     profile,
@@ -323,7 +323,7 @@ if __name__ == "__main__":
     parser.add_argument("--robot-id", choices=list(PROFILES), required=True)
     parser.add_argument("--config", type=Path, default=Path("config.toml"))
     args = parser.parse_args()
-    load_config(args.config)
+    load_config_or_error(parser, args.config)
     configure(args.robot_id)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     receiver_lock = exclusive_file(OUT.parent / "receiver.lock")
