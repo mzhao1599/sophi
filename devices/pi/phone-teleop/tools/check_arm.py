@@ -8,7 +8,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 import phone_control as control
-from phone_profiles import exclusive_file, load_config, profile
+from phone_profiles import exclusive_file, load_config_or_error, profile
 
 
 def set_lift_gain(session, gain):
@@ -50,7 +50,7 @@ def main():
         help="Optional explicit motor-setting change; does not move the arm",
     )
     args = parser.parse_args()
-    load_config(args.config)
+    load_config_or_error(parser, args.config)
     control.ROBOT_ID = args.robot_id
     control.OUT = profile(args.robot_id)["directory"]
     control.OUT.mkdir(parents=True, exist_ok=True)

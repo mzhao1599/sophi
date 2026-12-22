@@ -79,6 +79,12 @@ its scanner and coordinator cannot open the harness's adapters. This import adds
 no startup service or changes to the installed walker runtime. Integrating this
 path with the shared motion contract would be a separate reviewed change.
 
+Sophi's integration checks run separately from the control dependencies: a
+standard-library CI job exercises configuration, the loopback dashboard and fake
+controller handoffs. The full offline motion/kinematics suite remains an explicit
+control-environment check. Receiver transport/parsing failures stay local to one
+dashboard card, preserving the other channel without inferring motor state.
+
 ## Data and trust boundaries
 
 - **Device identity:** each Pi has its own credential and capability manifest. A user's login cannot be used as the device credential. Pairing binds a device to an account and can be revoked.

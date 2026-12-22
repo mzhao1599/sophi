@@ -7,6 +7,9 @@ physical leader arm is required, and arm cameras are not used for control.
 This is a standalone operator tool within Sophi. It is imported from the
 [dual-phone harness](https://github.com/philipmeng/so101-dual-phone-harness) at
 `54cb443424335b401e63cbda2c86a4c0208b0701`; [UPSTREAM.json](UPSTREAM.json) records the source hashes.
+Sophi adds stricter configuration validation, isolation of malformed receiver
+responses, and an offline integration test job. The recorded hashes describe
+the original import; local changes are listed separately in that manifest.
 Read the [Sophi integration guide](../../../docs/subsystems/phone-teleop.md)
 before sharing a Pi or USB adapters with the walker service.
 
@@ -50,6 +53,11 @@ command is acknowledged as a request, not as confirmation that the arm stopped.
 The underlying controller status is authoritative. Release B1 before resuming
 from a pause. See the session startup steps below to start a controller that has
 ended. Opening this page never enables motors.
+
+A malformed HTTP reply or non-finite number from one receiver marks only that
+arm unavailable; the other arm's status and controls remain usable. If a control
+reply is broken, the request remains **unconfirmed** and is not automatically
+retried. Check the arm's status before trying again.
 
 ### Reset an arm from the page
 
@@ -171,6 +179,13 @@ Calibration/setup guidance is available in the
 [official LeRobot SO-101 documentation](https://huggingface.co/docs/lerobot/so101).
 Configuration paths resolve relative to the TOML file, so the installation can
 live anywhere. State and pairing files stay under the configured `state_dir`.
+Startup rejects missing, misspelled, or wrongly typed settings and names the
+offending field, such as `arms.follower_1.calibration`, before opening devices or
+creating session files. `state_dir` and `urdf` may be omitted to use the example
+defaults; all five settings in each arm table are required. Both arms must retain
+distinct phone identities, receiver ports, serial adapters and calibration files.
+These checks validate configuration structure, not hardware readiness or the
+contents of a calibration file; keep the per-arm checks below.
 
 Set the phones as follows, keep HEBI open, and enable AR/camera tracking and local
 network access where required:
@@ -276,6 +291,27 @@ collision-safety certification.
 
 ## Tests
 
+From the Sophi repository root, run the integration checks with Python 3.12 on
+Linux or macOS. No control dependencies or pnpm install is needed:
+
+```bash
+python3 scripts/test-phone-teleop.py
+# Equivalent root command: pnpm test:phone-teleop
+```
+
+Sophi CI runs this same standard-library subset on every pull request and push
+to `main`. It checks configuration validation, real loopback HTTP requests with
+fake receivers, and file-lock/process handoff with fake controllers.
+
+With the control dependencies installed, run the full suite from the root using
+that environment's Python:
+
+```bash
+python scripts/test-phone-teleop.py --full
+```
+
+The original component-directory command also works:
+
 ```bash
 PYTHONPATH=harness python -m unittest discover -s tests -v
 ```
@@ -286,10 +322,10 @@ shoulder lag, gripper independence, profile isolation, device locks, configurati
 validation, and gain-adjustment rollback. Kinematic tests use synthetic calibration
 data and the bundled upstream SO-101 model.
 
-The imported Python suite contains 57 tests. Run it explicitly from this directory
-with the control dependencies installed; Sophi's existing pnpm/firmware CI does not
-run this Python suite. Browser reset checks used simulated controllers. This import
-does not deploy software to a Pi or exercise real motors.
+The full motion/kinematics suite still requires the control dependencies and is
+run separately from CI; a passing integration job does not cover those tests.
+Browser reset checks used simulated controllers. These checks do not deploy
+software to a Pi or exercise real motors.
 
 ## License
 

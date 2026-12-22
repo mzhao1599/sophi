@@ -19,7 +19,7 @@ from so101_temperature_guard import (
     TemperatureLimitError,
     TemperatureDataError,
 )
-from phone_profiles import PROFILES, load_config, model_path, profile
+from phone_profiles import PROFILES, load_config_or_error, model_path, profile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = profile("follower_2")["directory"]
@@ -663,7 +663,7 @@ def main():
     parser.add_argument("--robot-id", choices=ROBOT_IDS, required=True)
     parser.add_argument("--config", type=Path, default=Path("config.toml"))
     args = parser.parse_args()
-    load_config(args.config)
+    load_config_or_error(parser, args.config)
     ROBOT_ID = args.robot_id
     OUT = profile(ROBOT_ID)["directory"]
     OUT.mkdir(parents=True, exist_ok=True)

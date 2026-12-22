@@ -44,5 +44,11 @@
     "tests/test_phone_profiles.py": "13a69010b0d5bea0640a1d5370b6a5c9ae2bde7ea62bc0ef92140222933ebb95",
     "tests/test_session_reset.py": "3dd347ca2af2e41f51656ba8abee0736cce54b61916ceed58f143ef1e478ef55",
     "tools/check_arm.py": "ffda2dfcd096f4168f1aee5ddfaba45229a67a74a3d9c6272bee3e37339469a4"
-  }
+  },
+  "local_changes": [
+    "README adapted for Sophi; original source hashes above are retained unchanged.",
+    "Validate configuration tables and fields; report CLI errors before device access.",
+    "Isolate malformed HTTP and non-finite JSON receiver responses in the combined dashboard.",
+    "Add configuration and receiver regression tests plus a standard-library CI runner; full control tests remain optional."
+  ]
 }

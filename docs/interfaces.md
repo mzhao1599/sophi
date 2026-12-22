@@ -505,6 +505,9 @@ schema/version before another caller relies on it.
 - Combined `GET /api/state` (8767): `{arms, checked_at}`. Each arm has its expected
   identity/port, `available`, optional receiver `state` or `error`, and `session`
   with reset availability, busy flag, phase/message and optional request ID.
+  Malformed HTTP replies and non-finite JSON numbers (including overflowing
+  floats) make only that receiver unavailable, with no `state`; the response
+  still includes the other arm. Unavailable status does not imply motors are off.
 - Combined `POST /api/arms/{follower_1|follower_2}/control`: same actions plus
   `"reset"`, which requires `supported: true` and a UUID `request_id`. Reset is
   available only with `--manage-sessions` on the controller host. HTTP 202 means
@@ -516,6 +519,8 @@ schema/version before another caller relies on it.
   command/URL endpoint. Unknown arm/path is 404; malformed input 400; disallowed
   origin/host 403; unavailable reset/busy/non-centered phone 409; receiver outage
   503; unconfirmed forwarding 502. Pause/release forwarding returns 200 on receipt.
+  Broken HTTP replies during forwarding also return 502; the dashboard does not
+  automatically retry a command whose receipt is uncertain.
 
 Reset commands come from validated local configuration, never request JSON. It
 serializes each arm's resets, waits for the old owner to exit and report torque
