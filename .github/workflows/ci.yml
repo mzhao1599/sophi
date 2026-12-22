@@ -45,6 +45,21 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm build
 
+  phone-teleop:
+    name: Phone teleop integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.12"
+
+      # Standard-library checks only: no SDK install, serial access or live phones.
+      - name: Check configuration, dashboard and session handoff
+        run: python scripts/test-phone-teleop.py
+
   # ESP32 firmware (firmware/). The board builds prove the code compiles against the pinned platform and
   # libraries; nothing in CI runs on an ESP32.
   firmware:
